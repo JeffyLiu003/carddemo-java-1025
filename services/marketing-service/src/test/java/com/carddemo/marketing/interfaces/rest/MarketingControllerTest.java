@@ -259,8 +259,10 @@ class MarketingControllerTest {
         assertThat(platinumNode.get("enrolled").asBoolean()).isTrue();
         assertThat(platinumNode.get("enrollmentRequired").asBoolean()).isTrue();
         assertThat(platinumNode.get("rewardSummary").asText()).contains("5%");
+        assertThat(platinumNode.get("eligibleProductCodes").get(0).asText()).isEqualTo("PLATINUM");
         assertThat(platinumNode.get("endDate").asText()).isEqualTo("2026-12-31");
         assertThat(goldNode.get("eligible").asBoolean()).isFalse();
+        assertThat(goldNode.get("eligibleProductCodes").get(0).asText()).isEqualTo("GOLD");
         assertThat(goldNode.get("enrolled").asBoolean()).isFalse();
     }
 
@@ -300,6 +302,7 @@ class MarketingControllerTest {
         mockMvc.perform(get("/api/v1/rewards").param("accountId", ACCOUNT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].eligibleProductCodes[0]").value("PLATINUM"))
                 .andExpect(jsonPath("$.items[0].status").value("PENDING"));
 
         mockMvc.perform(post("/api/v1/rewards/{rewardId}/retry", rewardIdOf(evaluation)))

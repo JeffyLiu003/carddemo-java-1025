@@ -3,6 +3,7 @@ package com.carddemo.marketing.application;
 import com.carddemo.marketing.domain.model.Campaign;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 客户可见活动与资格（GET /api/v1/eligibilities）。
@@ -18,6 +19,7 @@ public record EligibilityView(
         boolean eligible,
         boolean enrolled,
         boolean enrollmentRequired,
+        List<String> eligibleProductCodes,
         String rewardSummary) {
 
     public static EligibilityView of(Campaign campaign, boolean eligible, boolean enrolled) {
@@ -32,6 +34,7 @@ public record EligibilityView(
                 eligible,
                 enrolled,
                 campaign.isEnrollmentRequired(),
+                campaign.productCodes(),
                 campaign.rewardSummary());
     }
 }

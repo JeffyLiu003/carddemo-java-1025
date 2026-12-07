@@ -543,7 +543,8 @@ function pageAccounts() {
                     <h3>账户 <span class="muted">${esc(account.accountId)}</span></h3>
                     <dl class="dl">
                         <dt>状态</dt><dd>${statusBadge(account.activeStatus)}</dd>
-                        <dt>产品编码</dt><dd class="mono">${esc(position.productCode || account.productCode || '—')}</dd>
+                        <dt>产品编码</dt><dd class="mono">${esc(position.productCode || account.productCode || '—')}
+                            ${tierBadge(position.productCode || account.productCode)}</dd>
                         <dt>当前欠款余额</dt><dd class="mono">${money(account.currentBalance)}</dd>
                         <dt>信用额度</dt><dd class="mono">${money(account.creditLimit)}</dd>
                         <dt>可用额度</dt><dd class="mono"><strong>${money(available)}</strong></dd>
@@ -565,7 +566,8 @@ function pageAccounts() {
                         <dt>可用额度</dt><dd class="mono"><strong>${money(position.availableCredit)}</strong></dd>
                     </dl>
                     ${product ? `
-                    <h3 class="mt-16">产品 <span class="muted">${esc(product.productCode)}</span></h3>
+                    <h3 class="mt-16">产品 <span class="muted">${esc(product.productCode)}</span>
+                        ${tierBadge(product.productCode)}</h3>
                     <dl class="dl">
                         <dt>名称</dt><dd>${esc(product.name || '—')}</dd>
                         <dt>类别 / 币种</dt><dd>${esc(product.category || '—')} / ${esc(product.currency || '—')}</dd>
@@ -782,6 +784,13 @@ async function pageCardDetail(cardNumber) {
     const box = document.getElementById('card-detail');
     try {
         const card = await api(`/api/v1/cards/${encodeURIComponent(cardNumber)}`);
+        /* 等级取自卡片所属账户的产品编码；账户查询失败只降级徽章，不影响卡片主体 */
+        const account = card.accountId
+            ? await api(`/api/v1/accounts/${encodeURIComponent(card.accountId)}`).catch(() => null)
+            : null;
+        const tier = account === null
+            ? '<span class="muted">—</span>'
+            : (tierBadge(account.productCode) || '<span class="badge neutral">等级未知</span>');
         const [year, month, day] = String(card.expiryDate).split('-');
         box.innerHTML = `
             <div class="grid cols-2">
@@ -791,6 +800,7 @@ async function pageCardDetail(cardNumber) {
                         <dt>卡号</dt><dd class="mono">${esc(card.cardNumber)}</dd>
                         <dt>所属账户</dt><dd class="mono">${esc(card.accountId)}</dd>
                         <dt>所属客户</dt><dd class="mono">${esc(card.customerId)}</dd>
+                        <dt>客户等级</dt><dd>${tier}</dd>
                         <dt>卡面姓名</dt><dd>${esc(card.embossedName)}</dd>
                         <dt>到期日</dt><dd>${dateText(card.expiryDate)}（日 ${esc(day)} 不可修改）</dd>
                         <dt>状态</dt><dd>${statusBadge(card.activeStatus)}</dd>
@@ -5891,6 +5901,47 @@ function renderOpsReference(panel) {
 const CAMPAIGN_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'ENDED'];
 const CAMPAIGN_STATUS_TEXT = { DRAFT: '草稿', ACTIVE: '进行中', PAUSED: '已暂停', ENDED: '已结束' };
 const CAMPAIGN_PRODUCT_CODES = ['PLATINUM', 'GOLD', 'CLASSIC'];
+
+/* 客户等级字典：编码 → 中文标签与样式；未知编码按中性样式展示原编码 */
+const CUSTOMER_TIERS = {
+    PLATINUM: { label: '白金卡', kind: 'tier-platinum', order: 0 },
+    GOLD: { label: '金卡', kind: 'tier-gold', order: 1 },
+    CLASSIC: { label: '普卡', kind: 'tier-classic', order: 2 }
+};
+
+const tierOf = (code) => {
+    const normalized = String(code || '').trim().toUpperCase();
+    if (!normalized) return null;
+    const tier = CUSTOMER_TIERS[normalized];
+    return tier
+        ? { code: normalized, label: tier.label, kind: tier.kind, order: tier.order }
+        : { code: normalized, label: normalized, kind: 'neutral', order: 99 };
+};
+
+const tierBadge = (code) => {
+    const tier = tierOf(code);
+    return tier ? `<span class="badge ${tier.kind}">${esc(tier.label)}</span>` : '';
+};
+
+/* 活动可能配置多个等级（存量数据）：按字典顺序去重展示，超过 3 个折叠为 +N */
+const tierBadges = (codes) => {
+    if (!Array.isArray(codes)) return '';
+    const seen = new Set();
+    const tiers = codes
+        .map(tierOf)
+        .filter((tier) => {
+            if (!tier || seen.has(tier.code)) return false;
+            seen.add(tier.code);
+            return true;
+        })
+        .sort((left, right) => left.order - right.order);
+    const visible = tiers.slice(0, 3)
+        .map((tier) => `<span class="badge ${tier.kind}">${esc(tier.label)}</span>`)
+        .join('');
+    const rest = tiers.length > 3 ? `<span class="badge neutral">+${tiers.length - 3}</span>` : '';
+    return visible + rest;
+};
+
 const REWARD_STATUS_TEXT = { PENDING: '待入账', GRANTED: '已入账', FAILED: '入账失败' };
 
 const campaignStatusBadge = (status) => {
@@ -6061,6 +6112,7 @@ function pagePremiumOffers() {
                         const reason = !campaign.eligible && (campaign.ineligibleReason || campaign.reason)
                             ? `<div class="muted">${esc(campaign.ineligibleReason || campaign.reason)}</div>`
                             : '';
+                        const tiers = tierBadges(campaign.eligibleProductCodes);
                         const action = campaign.eligible && !campaign.enrolled
                             && campaign.enrollmentRequired !== false
                             ? `<button class="btn primary small" data-enroll="${esc(campaignIdOf(campaign))}">立即报名</button>`
@@ -6070,6 +6122,7 @@ function pagePremiumOffers() {
                                 <td>
                                     <div><strong>${esc(campaign.name || campaign.campaignName)}</strong></div>
                                     <div class="mono muted">${esc(campaign.code || campaign.campaignCode)}</div>
+                                    ${tiers ? `<div class="actions">${tiers}</div>` : ''}
                                 </td>
                                 <td class="nowrap">${dateText(campaign.startDate)} → ${dateText(campaign.endDate)}</td>
                                 <td class="nowrap">${esc(campaign.durationMonths ?? '—')} 月</td>
@@ -6116,11 +6169,14 @@ function pagePremiumOffers() {
                 <div class="table-wrap"><table class="table">
                     <thead><tr><th>活动</th><th>交易</th><th class="num">消费金额</th><th class="num">返现金额</th>
                         <th>状态</th><th>时间</th><th>操作</th></tr></thead>
-                    <tbody>${rewards.map((reward) => `
+                    <tbody>${rewards.map((reward) => {
+                        const tiers = tierBadges(reward.eligibleProductCodes);
+                        return `
                         <tr>
                             <td>
                                 <div>${esc(reward.campaignName || reward.campaignCode || '—')}</div>
                                 <div class="mono muted">${esc(rewardSubtitle(reward))}</div>
+                                ${tiers ? `<div class="actions">${tiers}</div>` : ''}
                             </td>
                             <td class="mono">${esc(reward.transactionId)}</td>
                             <td class="num mono">${money(reward.transactionAmount)}</td>
@@ -6131,7 +6187,8 @@ function pagePremiumOffers() {
                             <td class="actions">${reward.status === 'PENDING' || reward.status === 'FAILED'
                                 ? `<button class="btn primary small" data-retry="${esc(reward.rewardId)}">重试入账</button>`
                                 : '<span class="muted">—</span>'}</td>
-                        </tr>`).join('')}
+                        </tr>`;
+                    }).join('')}
                     </tbody></table></div>
                 ${pager(premiumUi.rewardPage, result.size || 10, result.total || rewards.length)}`;
             wirePager(rewardBox, 'page', (step) => loadRewards(query, premiumUi.rewardPage + step));
@@ -6178,15 +6235,15 @@ function pagePremiumCampaigns() {
                             <input name="startDate" type="date" value="${todayDate()}" required></label>
                         <label class="field"><span>期限月数（1–24） <span class="req">*</span></span>
                             <input name="durationMonths" type="number" min="1" max="24" value="3" required></label>
-                        <div class="field span-2"><span>适用产品等级 eligibleProductCodes <span class="req">*</span></span>
-                            <div class="grid cols-3">
+                        <label class="field"><span>适用产品等级 eligibleProductCodes <span class="req">*</span></span>
+                            <select name="eligibleLevel" required>
                                 ${CAMPAIGN_PRODUCT_CODES.map((code) => `
-                                    <label class="checkbox">
-                                        <input type="checkbox" name="eligibleProductCodes" value="${esc(code)}"
-                                               ${code === 'PLATINUM' ? 'checked' : ''}>${esc(code)}
-                                    </label>`).join('')}
-                            </div>
-                        </div>
+                                    <option value="${esc(code)}" ${code === 'PLATINUM' ? 'selected' : ''}>
+                                        ${esc(CUSTOMER_TIERS[code] ? CUSTOMER_TIERS[code].label : code)} · ${esc(code)}
+                                    </option>`).join('')}
+                            </select>
+                            <span class="hint">一个活动对应一个等级；存量多等级活动在列表中按多个标签展示。</span>
+                        </label>
                         <label class="field"><span>单笔最低消费 minTransactionAmount <span class="req">*</span></span>
                             <input name="minTransactionAmount" type="number" step="0.01" min="0.01"
                                    value="50.00" required></label>
@@ -6327,11 +6384,14 @@ function pagePremiumCampaigns() {
                     <div class="table-wrap"><table class="table">
                         <thead><tr><th>活动</th><th>状态</th><th>起止日期</th><th>期限</th><th class="num">返现率</th>
                             <th class="num">预算使用</th><th class="num">已消耗 / 预算</th><th>操作</th></tr></thead>
-                        <tbody>${campaigns.map((campaign) => `
+                        <tbody>${campaigns.map((campaign) => {
+                            const tiers = tierBadges(campaign.eligibleProductCodes);
+                            return `
                             <tr>
                                 <td>
                                     <div><strong>${esc(campaign.name)}</strong></div>
                                     <div class="mono muted">${esc(campaign.code)}</div>
+                                    ${tiers ? `<div class="actions">${tiers}</div>` : ''}
                                 </td>
                                 <td>${campaignStatusBadge(campaign.status)}</td>
                                 <td class="nowrap">${dateText(campaign.startDate)} → ${dateText(campaign.endDate)}</td>
@@ -6341,7 +6401,8 @@ function pagePremiumCampaigns() {
                                 <td class="num mono">${money(campaign.consumedBudget)}<br>
                                     <span class="muted">/ ${money(campaign.budget)}</span></td>
                                 <td class="actions">${campaignActions(campaign)}</td>
-                            </tr>`).join('')}
+                            </tr>`;
+                        }).join('')}
                         </tbody></table></div>`}
                 ${pager(campaignUi.page, result.size || 10, result.total || campaigns.length)}`;
             wirePager(listBox, 'page', (step) => loadList(campaignUi.page + step));
@@ -6370,10 +6431,9 @@ function pagePremiumCampaigns() {
         const values = formValues(form);
         const msg = document.getElementById('campaign-msg');
         msg.innerHTML = '';
-        const selected = Array.from(form.querySelectorAll('input[name="eligibleProductCodes"]:checked'))
-            .map((input) => input.value);
+        const selected = values.eligibleLevel ? [values.eligibleLevel] : [];
         if (selected.length === 0) {
-            toast('请至少选择一个适用产品等级', 'error');
+            toast('请选择活动适用等级', 'error');
             return;
         }
         setBusy(saveButton, true, '创建中…');

@@ -106,10 +106,10 @@ public class RewardService {
     public PageResult<RewardView> list(String accountId, String customerId, int page, int size) {
         PageResult<RewardGrant> result = grants.search(trimToNull(accountId), trimToNull(customerId),
                 Math.max(page, 0), size <= 0 ? DEFAULT_PAGE_SIZE : size);
-        Map<String, String> codes = campaignCodes(result.items());
+        Map<String, Campaign> campaignsById = campaignMap(result.items());
         return new PageResult<>(
                 result.items().stream()
-                        .map(grant -> RewardView.of(grant, codes.get(grant.getCampaignId())))
+                        .map(grant -> RewardView.of(grant, campaignsById.get(grant.getCampaignId())))
                         .toList(),
                 result.total());
     }
@@ -125,9 +125,9 @@ public class RewardService {
                 .orElseThrow(() -> new NotFoundException("CAMPAIGN_NOT_FOUND",
                         "Campaign " + grant.getCampaignId() + " not found"));
         if (!grant.isRetryable()) {
-            return RewardView.of(grant, campaign.getCode());
+            return RewardView.of(grant, campaign);
         }
-        return RewardView.of(credit(grant, campaign), campaign.getCode());
+        return RewardView.of(credit(grant, campaign), campaign);
     }
 
     /**
@@ -181,16 +181,19 @@ public class RewardService {
         return grants.save(grant);
     }
 
-    private Map<String, String> campaignCodes(List<RewardGrant> items) {
-        Map<String, String> codes = new HashMap<>();
+    /**
+     * 按页批量解析所属活动，避免逐条查询；返回活动编码与适用等级编码。
+     */
+    private Map<String, Campaign> campaignMap(List<RewardGrant> items) {
+        Map<String, Campaign> found = new HashMap<>();
         for (RewardGrant grant : items) {
             String campaignId = grant.getCampaignId();
-            if (codes.containsKey(campaignId)) {
+            if (found.containsKey(campaignId)) {
                 continue;
             }
-            campaigns.findById(campaignId).ifPresent(campaign -> codes.put(campaignId, campaign.getCode()));
+            campaigns.findById(campaignId).ifPresent(campaign -> found.put(campaignId, campaign));
         }
-        return codes;
+        return found;
     }
 
     private static EvaluationResult.Skip skip(Campaign campaign, SkipReason reason) {

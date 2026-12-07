@@ -168,8 +168,10 @@ class EnrollmentServiceTest {
         assertThat(platinumView.endDate()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(platinumView.durationMonths()).isEqualTo(3);
         assertThat(platinumView.rewardSummary()).contains("5%");
+        assertThat(platinumView.eligibleProductCodes()).containsExactly("PLATINUM");
         assertThat(goldView.eligible()).isFalse();
         assertThat(goldView.enrolled()).isFalse();
+        assertThat(goldView.eligibleProductCodes()).containsExactly("GOLD");
         assertThat(items).noneMatch(item -> item.code().equals("TEST_DRAFT"));
 
         assertThat(enrollments.eligibilities(null, null, null))
