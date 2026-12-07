@@ -1,7 +1,7 @@
 # CardDemo Java 微服务版（carddemo-java-1025）
 
 面向信用卡核心业务的 Java 微服务工程，基于 **DDD 限界上下文**构建。
-工程按领域边界拆分为 7 个微服务（6 个核心业务域 + 1 个新增营销支撑域），用 Spring Boot 3 落地，并提供面向业务人员的 Web 界面与
+工程按领域边界拆分为 6 个微服务（账户、客户、卡、交易、授权、IAM），用 Spring Boot 3 落地，并提供面向业务人员的 Web 界面与
 Docker Compose 调试运行能力。
 
 ## 1. 架构总览
@@ -18,9 +18,8 @@ graph LR
     subgraph 支撑/通用域
       CUST[customer-service :8082<br/>客户主数据]
       IAM[iam-service :8081<br/>登录/用户]
-      MKT[marketing-service :8087<br/>活动/报名/返现/积分]
     end
-    DB[(PostgreSQL 16<br/>7 个独立 database)]
+    DB[(PostgreSQL 16<br/>6 个独立 database)]
 
     WEB -. /api/** 代理 .-> IAM
     WEB -.-> CUST
@@ -28,22 +27,18 @@ graph LR
     WEB -.-> ACCT
     WEB -.-> TXN
     WEB -.-> AUTH
-    WEB -.-> MKT
     CARD --> TXN
     ACCT --> TXN
     CARD --> AUTH
     ACCT --> AUTH
     CUST -.-> AUTH
     IAM -. token 契约（POC 未强制） .-> TXN
-    TXN -. 入账后奖励评估 .-> MKT
-    MKT --> ACCT
     TXN --> DB
     AUTH --> DB
     ACCT --> DB
     CARD --> DB
     CUST --> DB
     IAM --> DB
-    MKT --> DB
 ```
 
 | 服务 | 端口 | 数据库 |
@@ -55,15 +50,14 @@ graph LR
 | account-service | 8084 | `carddemo_account` |
 | transaction-service | 8085 | `carddemo_transaction` |
 | authorization-service | 8086 | `carddemo_authorization` |
-| marketing-service | 8087 | `carddemo_marketing` |
 
 ## 2. 目录结构
 
 ```
 carddemo-java-1025/
 ├── pom.xml                      # Maven 聚合父 POM（Spring Boot 3.3.6 / Java 21）
-├── docker-compose.yml           # PostgreSQL + 7 个微服务 + Web 界面
-├── docker/postgres/init/        # 7 个 database 初始化
+├── docker-compose.yml           # PostgreSQL + 6 个微服务 + Web 界面
+├── docker/postgres/init/        # 6 个 database 初始化
 ├── scripts/build-and-up.sh      # 打包 + 构建镜像 + 启动
 ├── scripts/smoke-test.sh        # 端到端冒烟测试
 ├── docs/
@@ -76,7 +70,6 @@ carddemo-java-1025/
     ├── account-service/
     ├── transaction-service/
     ├── authorization-service/
-    ├── marketing-service/       # 营销：活动/报名/奖励/效果（新增）
     └── web-ui/                  # 业务界面（静态 SPA）+ 同源 API 代理
 ```
 
@@ -129,9 +122,6 @@ mvn test        # 197 个用例，H2 + Flyway，多模块并行
 | 账单支付 | 查询欠款 → 确认 → 全额还款并回显新余额 |
 | 交易报表 | 日期区间统计、区间合计、按卡合计 |
 | 授权管理 | 待授权汇总、明细、标记欺诈、过期清理 |
-| 活动中心 | 查看可参与活动、资格原因、报名（营销新增） |
-| 我的奖励 | 返现/积分记录、状态、待入账重试（营销新增） |
-| 活动管理 | 新建、编辑草稿、发布/暂停/结束、效果指标（管理员） |
 | 用户管理 | 列表、新增、编辑、删除（仅管理员） |
 
 | 演示账号 | 密码 | 类型 |
@@ -205,8 +195,6 @@ curl -s "localhost:8085/api/v1/reports/transactions?startDate=2026-09-01&endDate
 - **乐观锁替代记录锁**：`@Version` 保护并发更新，冲突返回 `409 CONCURRENT_UPDATE`。
 - **缺陷修复**（均有记录与测试）：CVV 不被卡维护覆盖、过期授权清理回退信用余额、
   可用额度同时扣减账户欠款与授权占用、密码 PBKDF2 存储。
-- **营销能力（新增）**：活动/报名/奖励独立成上下文；入账成功后同步评估奖励，失败只告警不回滚账务；
-  返现由 account-service 以 `rewardId` 幂等入账，待入账可重试。见 `docs/design/08-marketing-capability.md` 与 ADR-009。
 
 ## 6. 文档
 
@@ -214,8 +202,7 @@ curl -s "localhost:8085/api/v1/reports/transactions?startDate=2026-09-01&endDate
 |---|---|
 | [docs/README.md](docs/README.md) | 全部文档索引 |
 | [docs/design/05-api-catalog.md](docs/design/05-api-catalog.md) | 全部 API 契约与种子数据 |
-| [docs/design/08-marketing-capability.md](docs/design/08-marketing-capability.md) | 营销场景、领域模型、积分/返现规则与前后台改造 |
-| [docs/design/adr/README.md](docs/design/adr/README.md) | 1 个架构决策 |
+| [docs/design/adr/README.md](docs/design/adr/README.md) | 架构决策记录索引（MADR） |
 | [docs/ops/01-docker-runbook.md](docs/ops/01-docker-runbook.md) | Docker 调试运行手册 |
 
 ## 7. 已知限制（POC 范围）
@@ -226,5 +213,4 @@ curl -s "localhost:8085/api/v1/reports/transactions?startDate=2026-09-01&endDate
 3. **报表只提供数据口径**：未实现对账单/打印排版、分行迁移与 MQ 适配器。
 4. **种子数据为归一化样例**：并非从生产数据解码而来，真实迁移需自行补充解码与校验步骤。
 5. 单账户并发授权使用乐观锁，热点账户需重试；压测与分区方案待补（未解决项 U1）。
-6. **营销为新增能力**：入账后同步评估（最坏 +2s，营销不可用不影响入账）；预算并发极端情况下可能超发 1 笔；
-   积分仅记录、暂不支持兑换；活动叠加策略需业务确认（`08-marketing-capability.md` §8）。
+
