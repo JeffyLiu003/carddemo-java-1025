@@ -363,6 +363,10 @@ table.table .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .badge.bad { background: #fef2f2; color: #b91c1c; }
 .badge.warn { background: #fffbeb; color: #b45309; }
 .badge.neutral { background: #f1f5f9; color: #475569; }
+/* 客户等级：白金/金/普三档，未知编码走 .neutral */
+.badge.tier-platinum { background: #eef2ff; color: #3730a3; }
+.badge.tier-gold { background: #fef3c7; color: #92400e; }
+.badge.tier-classic { background: #e0f2fe; color: #075985; }
 
 /* ---------- misc ---------- */
 .muted { color: var(--muted); }

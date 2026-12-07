@@ -1114,7 +1114,6 @@
             'No campaigns match — create one with the form above',
         '活动结束后不再参与返现评估，确认结束？':
             'An ended campaign stops participating in cashback evaluation. End it now?',
-        '请至少选择一个适用产品等级': 'Select at least one eligible product tier',
         '白金卡 3 个月消费返现': 'Platinum card — 3 months of spend cashback',
         '创建、发布、暂停/结束高端卡返现活动并查看效果（设计 17 §4–§5，管理员）':
             'Create, publish, pause/end premium card cashback campaigns and review performance (design 17 §4–§5, admin)',
@@ -1160,6 +1159,16 @@
         '营销服务（8087）可能未启动。': 'The marketing service (8087) may not be running.',
         '营销服务（8087）可能未启动，或活动不存在。':
             'The marketing service (8087) may not be running, or the campaign does not exist.',
+
+        /* ---- 客户等级 ---- */
+        '白金卡': 'Platinum',
+        '金卡': 'Gold',
+        '普卡': 'Classic',
+        '等级未知': 'Tier unknown',
+        '客户等级': 'Customer tier',
+        '请选择活动适用等级': 'Select the campaign tier',
+        '一个活动对应一个等级；存量多等级活动在列表中按多个标签展示。':
+            'One campaign maps to one tier; legacy multi-tier campaigns show several badges in the list.',
 
         /* ---- 跨行段落（DOM 里是一个带换行的文本节点） ---- */
         '演示账号已预填，可直接登录。管理员可额外访问“用户管理”。 本环境为 POC，接口尚未强制校验 token，请勿暴露到公网。':

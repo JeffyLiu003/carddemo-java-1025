@@ -120,6 +120,7 @@ class RewardServiceTest {
         PageResult<RewardView> page = rewards.list(ACCOUNT_ID, CUSTOMER_ID, 0, 10);
         assertThat(page.total()).isEqualTo(1);
         assertThat(page.items().get(0).campaignCode()).isEqualTo("TEST_PLATINUM");
+        assertThat(page.items().get(0).eligibleProductCodes()).containsExactly("PLATINUM");
         assertThat(page.items().get(0).status()).isEqualTo("GRANTED");
     }
 
@@ -235,6 +236,7 @@ class RewardServiceTest {
 
         RewardView granted = rewards.retry(pending.rewardId());
         assertThat(granted.status()).isEqualTo("GRANTED");
+        assertThat(granted.eligibleProductCodes()).containsExactly("PLATINUM");
         assertThat(granted.grantedAt()).isNotNull();
         assertThat(granted.failureReason()).isNull();
 
